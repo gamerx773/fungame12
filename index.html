@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON RACE FIX</title>
+    <style>
+        /* Force the background to be dark gray so you can see if the canvas is missing */
+        body { margin: 0; background: #222; overflow: hidden; touch-action: none; font-family: sans-serif; }
+        canvas { display: block; background: #000; }
+    </style>
+</head>
+<body>
+    <canvas id="g"></canvas>
+    <script>
+        const canvas = document.getElementById('g');
+        const ctx = canvas.getContext('2d');
+
+        let state = "HOME"; 
+        let difficulty = 1;
+        let pBall = { x: 0, y: 0, vx: 0, vy: 0 };
+        let bBall = { x: 0, y: 0, vx: 0, vy: 0 };
+        let pPaddle = { x: 0, w: 80, h: 15 };
+        let bPaddle = { x: 0, w: 80, h: 15 };
+        let pBricks = [], bBricks = [];
+
+        function resize() {
+            canvas.width = window.innerWidth || 360;
+            canvas.height = window.innerHeight || 640;
+            pPaddle.x = canvas.width / 2 - 40;
+            bPaddle.x = canvas.width / 2 - 40;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function initBricks(arr, yOffset) {
+            arr.length = 0;
+            const cols = 5;
+            const bW = (canvas.width - 20) / cols;
+            for(let r=0; r<3; r++) {
+                for(let c=0; c<cols; c++) {
+                    arr.push({ x: 10 + c*bW, y: yOffset + r*25, w: bW-4, h: 18, active: true });
+                }
+            }
+        }
+
+        function startSolo() {
+            state = "PLAY";
+            initBricks(pBricks, 100);
+            resetBall(pBall, -5);
+        }
+
+        function startRace(diff) {
+            difficulty = diff;
+            state = "RACE";
+            initBricks(pBricks, canvas.height/2 + 80);
+            initBricks(bBricks, 50);
+            resetBall(pBall, 5);
+            resetBall(bBall, -5);
+        }
+
+        function resetBall(b, dir) {
+            b.x = canvas.width/2;
+            b.y = canvas.height/2;
+            b.vx = 4;
+            b.vy = dir;
+        }
+
+        function handleInput(x, y) {
+            if (state === "HOME") {
+                if (y > 180 && y < 240) startSolo();
+                if (y > 250 && y < 300) startRace(1);
+                if (y > 310 && y < 360) startRace(2);
+                if (y > 370 && y < 420) startRace(3);
+            } else if (state === "WIN" || state === "FAIL") {
+                if (y > 400 && y < 480) state = "HOME";
+            } else {
+                pPaddle.x = x - pPaddle.w/2;
+            }
+        }
+
+        window.addEventListener('mousedown', (e) => handleInput(e.clientX, e.clientY));
+        window.addEventListener('touchstart', (e) => {
+            handleInput(e.touches[0].clientX, e.touches[0].clientY);
+            e.preventDefault();
+        }, {passive: false});
+        window.addEventListener('touchmove', (e) => {
+            if(state === "PLAY" || state === "RACE") pPaddle.x = e.touches[0].clientX - pPaddle.w/2;
+            e.preventDefault();
+        }, {passive: false});
+
+        function moveBall(b, pad, brks, isPlayer) {
+            b.x += b.vx; b.y += b.vy;
+            if (b.x < 0 || b.x > canvas.width) b.vx *= -1;
+            if (b.y < 0 || b.y > canvas.height) b.vy *= -1;
+
+            let padY = isPlayer ? canvas.height - 50 : 30;
+            if (isPlayer && b.y > padY - 10 && b.x > pad.x && b.x < pad.x + pad.w) b.vy = -Math.abs(b.vy);
+            if (!isPlayer && b.y < padY + 10 && b.x > pad.x && b.x < pad.x + pad.w) b.vy = Math.abs(b.vy);
+
+            brks.forEach(br => {
+                if (br.active && b.x > br.x && b.x < br.x + br.w && b.y > br.y && b.y < br.y + br.h) {
+                    br.active = false; b.vy *= -1;
+                }
+            });
+        }
+
+        function loop() {
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (state === "HOME") {
+                ctx.fillStyle = "#0ff";
+                ctx.textAlign = "center";
+                ctx.font = "bold 30px Arial";
+                ctx.fillText("NEON RACE", canvas.width/2, 100);
+                
+                // Buttons
+                ctx.fillStyle = "#0088ff"; ctx.fillRect(canvas.width/2 - 100, 180, 200, 50);
+                ctx.fillStyle = "#00ff88"; ctx.fillRect(canvas.width/2 - 100, 250, 200, 40);
+                ctx.fillStyle = "#ffaa00"; ctx.fillRect(canvas.width/2 - 100, 310, 200, 40);
+                ctx.fillStyle = "#ff4400"; ctx.fillRect(canvas.width/2 - 100, 370, 200, 40);
+                
+                ctx.fillStyle = "white"; ctx.font = "18px Arial";
+                ctx.fillText("SOLO MODE", canvas.width/2, 212);
+                ctx.fillText("BOT: EASY", canvas.width/2, 277);
+                ctx.fillText("BOT: MEDIUM", canvas.width/2, 337);
+                ctx.fillText("BOT: HARD", canvas.width/2, 397);
+            } 
+            else if (state === "PLAY" || state === "RACE") {
+                moveBall(pBall, pPaddle, pBricks, true);
+                if (state === "RACE") {
+                    let speed = difficulty === 1 ? 3 : difficulty === 2 ? 5 : 9;
+                    if (bBall.x > bPaddle.x + bPaddle.w/2) bPaddle.x += speed;
+                    else bPaddle.x -= speed;
+                    moveBall(bBall, bPaddle, bBricks, false);
+                    
+                    ctx.fillStyle = "#f0f"; ctx.fillRect(bPaddle.x, 30, bPaddle.w, bPaddle.h);
+                    ctx.beginPath(); ctx.arc(bBall.x, bBall.y, 8, 0, Math.PI*2); ctx.fill();
+                    bBricks.forEach(br => { if(br.active){ ctx.fillRect(br.x, br.y, br.w, br.h); }});
+                }
+
+                ctx.fillStyle = "#0ff"; ctx.fillRect(pPaddle.x, canvas.height - 50, pPaddle.w, pPaddle.h);
+                ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(pBall.x, pBall.y, 8, 0, Math.PI*2); ctx.fill();
+                pBricks.forEach(br => { if(br.active){ ctx.fillStyle = "cyan"; ctx.fillRect(br.x, br.y, br.w, br.h); }});
+
+                if (pBricks.length > 0 && pBricks.every(b => !b.active)) state = "WIN";
+                if (state === "RACE" && bBricks.length > 0 && bBricks.every(b => !b.active)) state = "FAIL";
+            } 
+            else {
+                ctx.fillStyle = "white"; ctx.font = "40px Arial"; ctx.textAlign = "center";
+                ctx.fillText(state === "WIN" ? "YOU WON!" : "BOT WON!", canvas.width/2, 250);
+                ctx.fillStyle = "#333"; ctx.fillRect(canvas.width/2 - 100, 400, 200, 60);
+                ctx.fillStyle = "white"; ctx.font = "20px Arial";
+                ctx.fillText("BACK TO HOME", canvas.width/2, 437);
+            }
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>
